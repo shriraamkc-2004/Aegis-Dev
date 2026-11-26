@@ -11,6 +11,9 @@
  */
 
 import { getPrismaClient, isPostgresConnected } from "../saas/prisma_client.js";
+import { EvidenceVault } from "../evidence/evidence_vault.js";
+import { IocService } from "../threat_intel/ioc_service.js";
+import { UebaProfiler } from "../detection/ueba_profiler.js";
 
 export interface EventSignal {
   id?: number | string;
@@ -36,6 +39,8 @@ export interface CorrelatedIncident {
   first_seen: Date;
   last_seen: Date;
   confidence: number; // 0.0 to 1.0
+  sha256_seal?: string;
+  ioc_match?: Record<string, any> | null;
 }
 
 export interface CorrelationPatternRule {
@@ -110,6 +115,26 @@ export async function correlateEvents(
   const now = Date.now();
   const maxWindowMs = 30 * 60 * 1000; // 30 min sliding window
 
+  // 1. Record entity activity into UEBA profiler
+  if (newEvent.user_name) {
+    UebaProfiler.recordEntityActivity(
+      orgId,
+      newEvent.user_name,
+      newEvent.timestamp,
+      newEvent.source,
+    );
+  } else if (newEvent.source) {
+    UebaProfiler.recordEntityActivity(
+      orgId,
+      newEvent.source,
+      newEvent.timestamp,
+      newEvent.source,
+    );
+  }
+
+  // 2. Check source IP against high-speed in-memory IOC Bloom filter
+  const iocMatch = IocService.checkIndicator("IP", newEvent.source);
+
   // Get or init buffer for this organization
   let buffer = eventBuffers.get(orgId) || [];
   buffer.push(newEvent);
@@ -167,19 +192,37 @@ export async function correlateEvents(
         const sorted = events.sort(
           (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
         );
+
+        const incidentIdStr = `corr_${rule.id}_${entityId}_${Date.now()}`;
+
+        // 3. Cryptographically seal frozen evidence payload
+        const evidenceSeal = EvidenceVault.calculateSeal({
+          incident_id: incidentIdStr,
+          organization_id: orgId,
+          timestamp: new Date().toISOString(),
+          telemetry_events: events,
+          metadata: {
+            frozen_by: "correlation_engine",
+            environment: process.env.MODE || "demo",
+            client_version: "2.5.0-siem",
+          },
+        });
+
         const incident: CorrelatedIncident = {
-          id: `corr_${rule.id}_${entityId}_${Date.now()}`,
+          id: incidentIdStr,
           organization_id: orgId,
           rule_id: rule.id,
           rule_name: rule.name,
           severity: rule.severity,
           title: `Correlated Security Incident: ${rule.name}`,
-          summary: `Matched attack pattern '${rule.name}' for entity '${entityId}' across ${events.length} correlated events.`,
+          summary: `Matched attack pattern '${rule.name}' for entity '${entityId}' across ${events.length} correlated events.${iocMatch ? ` [IOC Match: ${iocMatch.description}]` : ""}`,
           entity_id: entityId,
           event_ids: matchedEventIds,
           first_seen: sorted[0].timestamp,
           last_seen: sorted[sorted.length - 1].timestamp,
-          confidence: 0.95,
+          confidence: iocMatch ? 0.99 : 0.95,
+          sha256_seal: evidenceSeal,
+          ioc_match: iocMatch || undefined,
         };
 
         incidents.push(incident);
@@ -197,6 +240,7 @@ export async function correlateEvents(
                   rule_id: rule.id,
                   entity_id: entityId,
                   matched_events_count: matchedEventIds.length,
+                  sha256_seal: evidenceSeal,
                 }),
               },
             });

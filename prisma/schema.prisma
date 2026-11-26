@@ -31,6 +31,20 @@ model Organization {
   connectors          Connector[]
   chat_sessions       ChatSession[]
   alert_channels      AlertChannel[]
+  correlation_rules   CorrelationRule[]
+  evidence_bundles    EvidenceBundle[]
+  threat_indicators   ThreatIndicator[]
+  entity_profiles     EntityProfile[]
+  remediation_actions RemediationAction[]
+  sites               Site[]
+  buildings           Building[]
+  floors              Floor[]
+  rooms               Room[]
+  racks               Rack[]
+  assets              Asset[]
+  asset_interfaces    AssetInterface[]
+  asset_relationships AssetRelationship[]
+  asset_healths       AssetHealth[]
 
   @@map("organizations")
 }
@@ -51,7 +65,7 @@ enum Role {
 model User {
   id              Int       @id @default(autoincrement())
   organization_id Int?
-  username        String    @unique @db.VarChar(50)
+  username        String    @default("") @db.VarChar(50)
   email           String?   @unique @db.VarChar(255)
   password_hash   String    @db.VarChar(255)
   first_name      String    @default("") @db.VarChar(100)
@@ -93,6 +107,9 @@ model RefreshToken {
 model TelemetryEvent {
   id              BigInt   @id @default(autoincrement())
   organization_id Int
+  asset_id        Int?
+  interface_id    Int?
+  site_id         Int?
   event_type      String   @db.VarChar(100)
   source          String   @db.VarChar(255)  @default("unknown")
   severity        String   @db.VarChar(20)   @default("info")
@@ -102,11 +119,16 @@ model TelemetryEvent {
   raw_data        Json?
   ingested_at     DateTime @default(now())
 
-  organization    Organization @relation(fields: [organization_id], references: [id])
+  organization    Organization    @relation(fields: [organization_id], references: [id])
+  asset           Asset?          @relation(fields: [asset_id], references: [id], onDelete: SetNull)
+  interface       AssetInterface? @relation(fields: [interface_id], references: [id], onDelete: SetNull)
+  site            Site?           @relation(fields: [site_id], references: [id], onDelete: SetNull)
 
   @@index([organization_id, timestamp])
   @@index([organization_id, severity])
   @@index([timestamp])
+  @@index([asset_id])
+  @@index([site_id])
   @@map("telemetry_events")
 }
 
@@ -162,15 +184,19 @@ model Incident {
   discord_channel_id String? @db.VarChar(255)
   mitigation_summary String? @db.Text
   agent_summary   String?  @db.Text
-  resolution_status String? @db.VarChar(50)
+  correlation_rule_id Int?
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
   organization    Organization @relation(fields: [organization_id], references: [id])
   anomaly         Anomaly?   @relation(fields: [anomaly_id], references: [id])
+  correlation_rule CorrelationRule? @relation(fields: [correlation_rule_id], references: [id], onDelete: SetNull)
+  evidence_bundles EvidenceBundle[]
+  remediation_actions RemediationAction[]
 
   @@index([organization_id, detection_time])
   @@index([status, severity])
+  @@index([correlation_rule_id])
   @@map("incidents")
 }
 
@@ -321,4 +347,395 @@ model AlertChannel {
 
   @@index([organization_id])
   @@map("alert_channels")
+}
+
+// ─── Stateful Correlation Rules ─────────────────────────────────────────────
+
+model CorrelationRule {
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  name            String       @db.VarChar(255)
+  rule_slug       String       @unique @db.VarChar(100)
+  severity        String       @db.VarChar(20) @default("HIGH")
+  window_seconds  Int          @default(300)
+  conditions      String       @db.Text
+  mitre_tactic    String?      @db.VarChar(100)
+  mitre_technique String?      @db.VarChar(100)
+  is_enabled      Boolean      @default(true)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  incidents       Incident[]
+
+  @@index([organization_id, is_enabled])
+  @@map("correlation_rules")
+}
+
+// ─── Forensic Evidence Lockers ─────────────────────────────────────────────
+
+model EvidenceBundle {
+  id              BigInt       @id @default(autoincrement())
+  organization_id Int
+  incident_id     BigInt
+  sha256_hash     String       @db.VarChar(64)
+  raw_payload     String       @db.Text
+  sealed_by       Int?
+  sealed_at       DateTime     @default(now())
+
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  incident        Incident     @relation(fields: [incident_id], references: [id], onDelete: Cascade)
+
+  @@index([incident_id])
+  @@index([organization_id, sealed_at])
+  @@map("evidence_bundles")
+}
+
+// ─── Threat Intelligence Indicators ────────────────────────────────────────
+
+model ThreatIndicator {
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  type            String       @db.VarChar(20) // "IP", "DOMAIN", "SHA256"
+  value           String       @db.VarChar(255)
+  threat_level    String       @db.VarChar(20) @default("HIGH")
+  source          String       @db.VarChar(100)
+  description     String?      @db.Text
+  expires_at      DateTime?
+  created_at      DateTime     @default(now())
+
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+
+  @@unique([organization_id, type, value])
+  @@index([organization_id, type])
+  @@map("threat_indicators")
+}
+
+// ─── UEBA Entity Profiles ──────────────────────────────────────────────────
+
+model EntityProfile {
+  id                Int          @id @default(autoincrement())
+  organization_id   Int
+  entity_identifier String       @db.VarChar(255) // username or hostname
+  entity_type       String       @db.VarChar(50)  // "USER", "HOST", "SERVICE"
+  risk_score        Float        @default(0.0)
+  baseline_metrics  String       @db.Text         // JSON profile summary
+  last_active       DateTime     @default(now())
+  created_at        DateTime     @default(now())
+  updated_at        DateTime     @updatedAt
+
+  organization      Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+
+  @@unique([organization_id, entity_identifier])
+  @@index([organization_id, risk_score])
+  @@map("entity_profiles")
+}
+
+// ─── SOAR Remediation Actions ──────────────────────────────────────────────
+
+model RemediationAction {
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  incident_id     BigInt
+  action_type     String       @db.VarChar(50) // "BLOCK_IP", "REVOKE_SESSION", "ISOLATE_HOST"
+  target_entity   String       @db.VarChar(255)
+  status          String       @db.VarChar(20) @default("PROPOSED")
+  proposed_by     Int
+  approved_by     Int?
+  result_payload  String?      @db.Text
+  executed_at     DateTime?
+  created_at      DateTime     @default(now())
+
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  incident        Incident     @relation(fields: [incident_id], references: [id], onDelete: Cascade)
+
+  @@index([incident_id, status])
+  @@index([organization_id, status])
+  @@map("remediation_actions")
+}
+
+// ============================================================
+// Enterprise Infrastructure Foundation (CMDB / Topology / Hierarchy)
+// ============================================================
+
+// ─── Sites ─────────────────────────────────────────────────────────────────
+
+model Site {
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  name            String       @db.VarChar(255)
+  code            String       @db.VarChar(50)
+  description     String?      @db.Text
+  site_type       String       @default("OFFICE") @db.VarChar(50)
+  address         String?      @db.VarChar(255)
+  city            String?      @db.VarChar(100)
+  state           String?      @db.VarChar(100)
+  country         String?      @db.VarChar(100)
+  postal_code     String?      @db.VarChar(30)
+  timezone        String?      @db.VarChar(50)
+  latitude        Float?
+  longitude       Float?
+  status          String       @default("ACTIVE") @db.VarChar(50)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  organization     Organization     @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  buildings        Building[]
+  assets           Asset[]
+  telemetry_events TelemetryEvent[]
+
+  @@unique([organization_id, code])
+  @@index([organization_id, status])
+  @@map("sites")
+}
+
+// ─── Buildings ─────────────────────────────────────────────────────────────
+
+model Building {
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  site_id         Int
+  name            String       @db.VarChar(255)
+  code            String       @db.VarChar(50)
+  description     String?      @db.Text
+  status          String       @default("ACTIVE") @db.VarChar(50)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  site            Site         @relation(fields: [site_id], references: [id], onDelete: Cascade)
+  floors          Floor[]
+  assets          Asset[]
+
+  @@unique([site_id, code])
+  @@index([organization_id])
+  @@index([site_id])
+  @@map("buildings")
+}
+
+// ─── Floors ────────────────────────────────────────────────────────────────
+
+model Floor {
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  building_id     Int
+  name            String       @db.VarChar(255)
+  floor_number    Int          @default(1)
+  description     String?      @db.Text
+  status          String       @default("ACTIVE") @db.VarChar(50)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  building        Building     @relation(fields: [building_id], references: [id], onDelete: Cascade)
+  rooms           Room[]
+  assets          Asset[]
+
+  @@unique([building_id, floor_number])
+  @@index([organization_id])
+  @@index([building_id])
+  @@map("floors")
+}
+
+// ─── Rooms ─────────────────────────────────────────────────────────────────
+
+model Room {
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  floor_id        Int
+  name            String       @db.VarChar(255)
+  code            String       @db.VarChar(50)
+  room_type       String       @default("SERVER_ROOM") @db.VarChar(50)
+  description     String?      @db.Text
+  status          String       @default("ACTIVE") @db.VarChar(50)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  floor           Floor        @relation(fields: [floor_id], references: [id], onDelete: Cascade)
+  racks           Rack[]
+  assets          Asset[]
+
+  @@unique([floor_id, code])
+  @@index([organization_id])
+  @@index([floor_id])
+  @@map("rooms")
+}
+
+// ─── Racks ─────────────────────────────────────────────────────────────────
+
+model Rack {
+  id              Int          @id @default(autoincrement())
+  organization_id Int
+  room_id         Int
+  name            String       @db.VarChar(255)
+  rack_number     String       @db.VarChar(50)
+  height_u        Int          @default(42)
+  description     String?      @db.Text
+  status          String       @default("ACTIVE") @db.VarChar(50)
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  room            Room         @relation(fields: [room_id], references: [id], onDelete: Cascade)
+  assets          Asset[]
+
+  @@unique([room_id, rack_number])
+  @@index([organization_id])
+  @@index([room_id])
+  @@map("racks")
+}
+
+// ─── Assets (Enterprise CMDB Core) ─────────────────────────────────────────
+
+model Asset {
+  id                 Int                 @id @default(autoincrement())
+  organization_id    Int
+  site_id            Int?
+  building_id        Int?
+  floor_id           Int?
+  room_id            Int?
+  rack_id            Int?
+  rack_unit_position Int?
+
+  name               String              @db.VarChar(255)
+  hostname           String?             @db.VarChar(255)
+  display_name       String?             @db.VarChar(255)
+  description        String?             @db.Text
+
+  asset_type         String              @default("SERVER") @db.VarChar(50)
+  asset_category     String              @default("COMPUTE") @db.VarChar(50)
+
+  manufacturer       String?             @db.VarChar(100)
+  model              String?             @db.VarChar(100)
+  serial_number      String?             @db.VarChar(100)
+  firmware_version   String?             @db.VarChar(100)
+
+  status             String              @default("UNKNOWN") @db.VarChar(50)
+  operational_state  String              @default("OPERATIONAL") @db.VarChar(50)
+
+  management_ip      String?             @db.VarChar(50)
+  primary_ip         String?             @db.VarChar(50)
+  mac_address        String?             @db.VarChar(50)
+
+  owner              String?             @db.VarChar(100)
+  department         String?             @db.VarChar(100)
+  criticality        String              @default("MEDIUM") @db.VarChar(20)
+
+  latitude           Float?
+  longitude          Float?
+  metadata           Json?
+
+  last_seen_at       DateTime?
+  created_at         DateTime            @default(now())
+  updated_at         DateTime            @updatedAt
+
+  organization       Organization        @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  site               Site?               @relation(fields: [site_id], references: [id], onDelete: SetNull)
+  building           Building?           @relation(fields: [building_id], references: [id], onDelete: SetNull)
+  floor              Floor?              @relation(fields: [floor_id], references: [id], onDelete: SetNull)
+  room               Room?               @relation(fields: [room_id], references: [id], onDelete: SetNull)
+  rack               Rack?               @relation(fields: [rack_id], references: [id], onDelete: SetNull)
+
+  interfaces         AssetInterface[]
+  source_relations   AssetRelationship[] @relation("source_asset")
+  target_relations   AssetRelationship[] @relation("target_asset")
+  health_records     AssetHealth[]
+  telemetry_events   TelemetryEvent[]
+
+  @@unique([organization_id, name])
+  @@index([organization_id, asset_category])
+  @@index([organization_id, status])
+  @@index([organization_id, criticality])
+  @@index([site_id])
+  @@index([rack_id])
+  @@index([management_ip])
+  @@index([hostname])
+  @@index([mac_address])
+  @@map("assets")
+}
+
+// ─── Asset Interfaces ──────────────────────────────────────────────────────
+
+model AssetInterface {
+  id                 Int              @id @default(autoincrement())
+  organization_id    Int
+  asset_id           Int
+  name               String           @db.VarChar(100)
+  interface_type     String           @default("ETHERNET") @db.VarChar(50)
+  mac_address        String?          @db.VarChar(50)
+  ip_address         String?          @db.VarChar(50)
+  subnet_mask        String?          @db.VarChar(50)
+  vlan               Int?
+  speed_mbps         Int?
+  duplex             String?          @db.VarChar(20)
+  admin_state        String           @default("UP") @db.VarChar(20)
+  operational_state  String           @default("UP") @db.VarChar(20)
+  description        String?          @db.Text
+  metadata           Json?
+  created_at         DateTime         @default(now())
+  updated_at         DateTime         @updatedAt
+
+  organization       Organization     @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  asset              Asset            @relation(fields: [asset_id], references: [id], onDelete: Cascade)
+  telemetry_events   TelemetryEvent[]
+
+  @@unique([asset_id, name])
+  @@index([organization_id])
+  @@index([asset_id])
+  @@index([ip_address])
+  @@index([mac_address])
+  @@map("asset_interfaces")
+}
+
+// ─── Asset Relationships (Topology Graph Foundation) ───────────────────────
+
+model AssetRelationship {
+  id                 Int          @id @default(autoincrement())
+  organization_id    Int
+  source_asset_id    Int
+  target_asset_id    Int
+  relationship_type  String       @db.VarChar(50)
+  direction          String       @default("OUTBOUND") @db.VarChar(20)
+  source_interface   String?      @db.VarChar(100)
+  target_interface   String?      @db.VarChar(100)
+  status             String       @default("ACTIVE") @db.VarChar(50)
+  metadata           Json?
+  created_at         DateTime     @default(now())
+  updated_at         DateTime     @updatedAt
+
+  organization       Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  source_asset       Asset        @relation("source_asset", fields: [source_asset_id], references: [id], onDelete: Cascade)
+  target_asset       Asset        @relation("target_asset", fields: [target_asset_id], references: [id], onDelete: Cascade)
+
+  @@unique([source_asset_id, target_asset_id, relationship_type])
+  @@index([organization_id])
+  @@index([source_asset_id])
+  @@index([target_asset_id])
+  @@index([relationship_type])
+  @@map("asset_relationships")
+}
+
+// ─── Infrastructure Health ─────────────────────────────────────────────────
+
+model AssetHealth {
+  id                 Int          @id @default(autoincrement())
+  organization_id    Int
+  asset_id           Int
+  health_state       String       @default("UNKNOWN") @db.VarChar(50)
+  health_score       Float        @default(100.0)
+  last_checked_at    DateTime     @default(now())
+  last_changed_at    DateTime     @default(now())
+  reason             String?      @db.Text
+  source             String       @default("MANUAL") @db.VarChar(100)
+  metadata           Json?
+  created_at         DateTime     @default(now())
+  updated_at         DateTime     @updatedAt
+
+  organization       Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  asset              Asset        @relation(fields: [asset_id], references: [id], onDelete: Cascade)
+
+  @@index([organization_id, health_state])
+  @@index([asset_id, last_checked_at])
+  @@map("asset_healths")
 }

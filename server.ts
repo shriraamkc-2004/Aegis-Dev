@@ -103,6 +103,20 @@ import { ingestionRouter } from "./src/collector/ingestion_api.js";
 import { getCached, setCached, invalidateCache } from "./src/redis/cache.js";
 import { requestLoggerMiddleware } from "./src/observability/logger.js";
 
+// Phase 1, 2 & 3: Enterprise Infrastructure Foundation, Monitoring & Correlation
+import {
+  infrastructureRouter,
+  seedDemoInfrastructure,
+  collectorManager,
+  InfrastructureCorrelationEngine,
+} from "./src/infrastructure/index.js";
+
+// Phase 4: Enterprise Incident Operations, Alert Routing, SLA, Escalation & ITSM
+import { operationsRouter } from "./src/operations/index.js";
+
+// Phase 5: Advanced Network Intelligence, Flow Analytics, Discovery & Topology
+import { networkRouter, NetworkSimulator } from "./src/network/index.js";
+
 import {
   gatewayLoggingMiddleware,
   gatewayRateLimiter,
@@ -159,6 +173,17 @@ app.use("/api/saas", saasRouter);
 
 // Phase 3B: Universal Log Ingestion (API-key authenticated, multi-tenant)
 app.use("/api/ingest", ingestionRouter);
+
+// Phase 1: Enterprise Infrastructure Foundation (CMDB, Topology, Hierarchy)
+app.use("/api/infrastructure", infrastructureRouter);
+
+// Phase 4: Enterprise Incident Operations (Alert Routing, SLA, Escalation, ITSM)
+app.use("/api/operations", operationsRouter);
+app.use("/api/v1/operations", operationsRouter);
+
+// Phase 5: Advanced Network Intelligence, Flow Analytics, Discovery & Topology
+app.use("/api/network", networkRouter);
+app.use("/api/v1/network", networkRouter);
 
 // In-Memory Global Engine parameters
 const engineSettings = {
@@ -4832,6 +4857,33 @@ async function startServer() {
   console.log(
     "[Health] Service health monitoring started (PostgreSQL, Qdrant, MinIO, Gemini, Copilot, SQLite)",
   );
+
+  // ── Seed Demo Infrastructure (Demo Mode / Org Mode Fallback) ──
+  try {
+    await seedDemoInfrastructure(1);
+  } catch (infraErr: any) {
+    console.warn("[Infrastructure] Demo seeding warning:", infraErr.message);
+  }
+
+  // ── Start Infrastructure Monitoring Engine (Phase 2) ──
+  try {
+    await collectorManager.start();
+  } catch (collErr: any) {
+    console.warn(
+      "[Infrastructure] Monitoring engine start warning:",
+      collErr.message,
+    );
+  }
+
+  // ── Start Infrastructure Correlation & Root Cause Engine (Phase 3) ──
+  try {
+    InfrastructureCorrelationEngine.getInstance().start();
+  } catch (corrErr: any) {
+    console.warn(
+      "[Infrastructure] Correlation engine start warning:",
+      corrErr.message,
+    );
+  }
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`\n======================================================`);

@@ -47,12 +47,9 @@ import {
   Bell,
   Send,
   X,
-  FlaskConical,
   MessageCircle,
   Bot,
-  ChevronDown,
   Info,
-  Paperclip,
   Trash2,
   Crosshair,
   ClipboardList,
@@ -60,13 +57,16 @@ import {
   TrendingUp,
   Clock,
   BookOpen,
-  Target,
   Hash,
   ShieldOff,
   AlertOctagon,
   HardDrive,
 } from "lucide-react";
 import { motion } from "motion/react";
+import { LandingPage } from "./components/LandingPage";
+import { InfrastructureInventory } from "./components/infrastructure/InfrastructureInventory";
+import { Aegis3DCommandCenter } from "./components/three/Aegis3DCommandCenter";
+import { Aegis3DAmbientBackground } from "./components/three/Aegis3DAmbientBackground";
 
 type AppMode = "demo" | "org";
 type AppPage =
@@ -82,14 +82,16 @@ type AppPage =
   | "unauthorized";
 type DashboardTab =
   | "overview"
+  | "3d-command"
   | "incidents"
+  | "cases"
+  | "infrastructure"
   | "users"
   | "reports"
   | "health"
   | "replay"
   | "connectors"
   | "copilot"
-  | "cases"
   | "governance"
   | "mitre"
   | "dr";
@@ -1372,319 +1374,24 @@ export default function App() {
   // ============= LANDING PAGE (SaaS Marketing) =============
   if (page === "landing") {
     return (
-      <div className="min-h-screen w-full bg-[#050505] text-gray-200 font-sans overflow-x-hidden">
-        {/* Nav */}
-        <nav className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 py-4 bg-[#050505]/80 backdrop-blur-xl border-b border-white/5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center bg-red-600/20 border border-red-500/30 rounded-lg">
-              <ShieldCheck className="w-4 h-4 text-red-400" />
-            </div>
-            <span className="text-sm font-bold tracking-[0.15em] uppercase text-white">
-              Anomaly Aegis
-            </span>
-          </div>
-          <div className="hidden md:flex items-center gap-8">
-            {["Features", "Pricing", "Docs"].map((l) => (
-              <a
-                key={l}
-                href={`#${l.toLowerCase()}`}
-                className="text-xs text-gray-400 hover:text-white transition-colors uppercase tracking-wider"
-              >
-                {l}
-              </a>
-            ))}
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => {
-                setMode("demo");
-                setPage("auth");
-              }}
-              className="text-xs text-gray-400 hover:text-white px-4 py-2 rounded-lg border border-white/10 hover:border-white/20 transition-all cursor-pointer"
-            >
-              Demo
-            </button>
-            <button
-              onClick={() => {
-                setMode("org");
-                setPage("auth");
-                setShowRegister(false);
-              }}
-              className="text-xs text-white px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 transition-all cursor-pointer font-semibold"
-            >
-              Sign In
-            </button>
-          </div>
-        </nav>
-
-        {/* Hero */}
-        <section className="relative flex flex-col items-center justify-center min-h-screen text-center px-6 pt-20">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgba(239,68,68,0.08),transparent)] pointer-events-none" />
-          <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-red-950/8 blur-[120px] rounded-full pointer-events-none" />
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7 }}
-            className="relative z-10 max-w-4xl"
-          >
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-red-500/20 bg-red-950/20 text-red-400 text-[10px] font-mono uppercase tracking-widest mb-8">
-              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-              Enterprise AI-Powered SOC Platform
-            </div>
-            <h1 className="text-5xl md:text-7xl font-black tracking-tight text-white mb-6 leading-[1.05]">
-              Detect Threats.
-              <br />
-              <span className="bg-gradient-to-r from-red-400 via-rose-400 to-orange-400 bg-clip-text text-transparent">
-                Before They Strike.
-              </span>
-            </h1>
-            <p className="text-base md:text-lg text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">
-              Aegis unifies real-time anomaly detection, autonomous AI agents,
-              and a RAG-powered Security Copilot into one platform. Built for
-              security teams who can't afford to miss a threat.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <button
-                onClick={() => {
-                  setMode("org");
-                  setPage("auth");
-                  setShowRegister(true);
-                  setRegStep(1);
-                }}
-                className="flex items-center gap-2 px-7 py-3.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-semibold rounded-xl transition-all shadow-[0_0_30px_rgba(239,68,68,0.25)] text-sm cursor-pointer"
-              >
-                Get Started Free <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => {
-                  setMode("demo");
-                  setPage("auth");
-                }}
-                className="flex items-center gap-2 px-7 py-3.5 border border-white/10 hover:border-white/20 text-gray-300 hover:text-white font-medium rounded-xl transition-all text-sm cursor-pointer"
-              >
-                <Play className="w-4 h-4" /> View Live Demo
-              </button>
-            </div>
-          </motion.div>
-        </section>
-
-        {/* Stats */}
-        <section className="py-16 border-y border-white/5 bg-[#080808]">
-          <div className="max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 px-6">
-            {[
-              { v: "<50ms", l: "Detection Latency" },
-              { v: "3-Layer", l: "Hybrid Detection" },
-              { v: "99.9%", l: "Uptime SLA" },
-              { v: "10+", l: "AI Guardrails" },
-            ].map(({ v, l }) => (
-              <div key={l} className="text-center">
-                <p className="text-3xl font-black text-white mb-1">{v}</p>
-                <p className="text-[11px] text-gray-500 uppercase tracking-wider">
-                  {l}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Features */}
-        <section id="features" className="py-24 max-w-6xl mx-auto px-6">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl font-black text-white mb-3">
-              Built for Modern Security Teams
-            </h2>
-            <p className="text-gray-400 text-sm max-w-xl mx-auto">
-              Every feature engineered for precision, speed, and enterprise
-              scale.
-            </p>
-          </div>
-          <div className="grid md:grid-cols-3 gap-6">
-            {[
-              {
-                icon: Activity,
-                color: "red",
-                title: "Hybrid Anomaly Detection",
-                desc: "Three-layer engine: Z-Score for fast spikes, Isolation Forest for multivariate deep analysis, EWMA for trend tracking — all fused into a unified severity score.",
-              },
-              {
-                icon: Bot,
-                color: "violet",
-                title: "Autonomous AI Agent",
-                desc: "ReAct agent loop that reasons over live telemetry, classifies threats, applies source throttling, and dispatches alerts — with strict human-in-the-loop guardrails.",
-              },
-              {
-                icon: MessageCircle,
-                color: "blue",
-                title: "RAG Security Copilot",
-                desc: "4 specialized AI assistants powered by Gemini + Qdrant vector search. Ask questions about incidents, compliance, and architecture in natural language.",
-              },
-              {
-                icon: Shield,
-                color: "green",
-                title: "10 Hard AI Guardrails",
-                desc: "AI can never automatically block IPs, disable accounts, alter thresholds, or fabricate evidence. Every destructive action requires explicit human authorization.",
-              },
-              {
-                icon: Database,
-                color: "amber",
-                title: "Universal Log Ingestion",
-                desc: "Push logs from any source via API or agent: JSON, CEF, Syslog, AWS CloudTrail. Automatic format detection and normalization into a unified schema.",
-              },
-              {
-                icon: Users,
-                color: "cyan",
-                title: "Multi-Tenant RBAC",
-                desc: "7 roles, per-org data isolation, JWT auth with refresh token rotation, PII masking, and a complete immutable audit log of every user action.",
-              },
-            ].map(({ icon: Icon, color, title, desc }) => (
-              <div
-                key={title}
-                className={`p-6 bg-[#0a0a0a] border border-white/8 rounded-xl hover:border-${color}-500/30 transition-all group`}
-              >
-                <div
-                  className={`flex h-10 w-10 items-center justify-center bg-${color}-950/30 border border-${color}-500/20 rounded-lg mb-4 text-${color}-400 group-hover:scale-110 transition-transform`}
-                >
-                  <Icon className="w-5 h-5" />
-                </div>
-                <h3 className="text-sm font-bold text-white mb-2">{title}</h3>
-                <p className="text-xs text-gray-400 leading-relaxed">{desc}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Pricing */}
-        <section
-          id="pricing"
-          className="py-24 bg-[#080808] border-y border-white/5"
-        >
-          <div className="max-w-5xl mx-auto px-6">
-            <div className="text-center mb-16">
-              <h2 className="text-3xl font-black text-white mb-3">
-                Simple, Transparent Pricing
-              </h2>
-              <p className="text-gray-400 text-sm">
-                Start free. Scale as you grow.
-              </p>
-            </div>
-            <div className="grid md:grid-cols-3 gap-6">
-              {[
-                {
-                  plan: "Starter",
-                  price: "Free",
-                  period: "",
-                  color: "gray",
-                  features: [
-                    "Up to 5 users",
-                    "10K events/day",
-                    "3 data connectors",
-                    "Basic anomaly detection",
-                    "Email alerts",
-                    "Community support",
-                  ],
-                  cta: "Get Started",
-                  highlight: false,
-                },
-                {
-                  plan: "Pro",
-                  price: "$299",
-                  period: "/mo",
-                  color: "red",
-                  features: [
-                    "Up to 50 users",
-                    "1M events/day",
-                    "Unlimited connectors",
-                    "Hybrid AI detection",
-                    "Security Copilot (RAG)",
-                    "Discord + PagerDuty alerts",
-                    "Priority support",
-                  ],
-                  cta: "Start Free Trial",
-                  highlight: true,
-                },
-                {
-                  plan: "Enterprise",
-                  price: "Custom",
-                  period: "",
-                  color: "violet",
-                  features: [
-                    "Unlimited users",
-                    "Unlimited events",
-                    "Self-hosted option",
-                    "Custom integrations",
-                    "Dedicated SOC analyst",
-                    "SLA guarantee",
-                    "24/7 support",
-                  ],
-                  cta: "Contact Sales",
-                  highlight: false,
-                },
-              ].map(
-                ({ plan, price, period, color, features, cta, highlight }) => (
-                  <div
-                    key={plan}
-                    className={`relative p-8 rounded-xl border transition-all ${highlight ? `bg-gradient-to-b from-red-950/20 to-transparent border-red-500/30 shadow-[0_0_40px_rgba(239,68,68,0.1)]` : `bg-[#0a0a0a] border-white/8`}`}
-                  >
-                    {highlight && (
-                      <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-red-600 text-white text-[9px] font-bold uppercase rounded-full tracking-wider">
-                        Most Popular
-                      </div>
-                    )}
-                    <div className="mb-6">
-                      <p
-                        className={`text-[10px] uppercase tracking-widest font-bold text-${color}-400 mb-2`}
-                      >
-                        {plan}
-                      </p>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-4xl font-black text-white">
-                          {price}
-                        </span>
-                        <span className="text-gray-500 text-sm">{period}</span>
-                      </div>
-                    </div>
-                    <ul className="space-y-2.5 mb-8">
-                      {features.map((f) => (
-                        <li
-                          key={f}
-                          className="flex items-center gap-2 text-xs text-gray-300"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-green-500 flex-shrink-0" />
-                          {f}
-                        </li>
-                      ))}
-                    </ul>
-                    <button
-                      onClick={() => {
-                        setMode("org");
-                        setPage("auth");
-                        setShowRegister(true);
-                        setRegStep(1);
-                      }}
-                      className={`w-full py-3 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer ${highlight ? "bg-red-600 hover:bg-red-500 text-white" : "border border-white/10 hover:border-white/20 text-gray-300 hover:text-white"}`}
-                    >
-                      {cta}
-                    </button>
-                  </div>
-                ),
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Footer */}
-        <footer className="py-12 text-center">
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <ShieldCheck className="w-4 h-4 text-red-400" />
-            <span className="text-xs font-bold tracking-widest text-gray-400 uppercase">
-              Anomaly Aegis
-            </span>
-          </div>
-          <p className="text-[11px] text-gray-600">
-            Enterprise AI-Powered Security Operations Center · v2.0.0
-          </p>
-        </footer>
-      </div>
+      <LandingPage
+        onOpenDemo={() => {
+          setMode("demo");
+          setActiveTab("3d-command");
+          setPage("auth");
+        }}
+        onOpenSignIn={() => {
+          setMode("org");
+          setPage("auth");
+          setShowRegister(false);
+        }}
+        onOpenRegister={() => {
+          setMode("org");
+          setPage("auth");
+          setShowRegister(true);
+          setRegStep(1);
+        }}
+      />
     );
   }
 
@@ -2881,8 +2588,20 @@ export default function App() {
   const tabs: { key: DashboardTab; label: string; icon: any; show: boolean }[] =
     [
       { key: "overview", label: "Overview", icon: Activity, show: true },
+      {
+        key: "3d-command",
+        label: "3D Command",
+        icon: Crosshair,
+        show: true,
+      },
       { key: "incidents", label: "Incidents", icon: AlertTriangle, show: true },
       { key: "cases", label: "Cases", icon: ClipboardList, show: true },
+      {
+        key: "infrastructure",
+        label: "Infrastructure",
+        icon: Layers,
+        show: true,
+      },
       ...(!isDemo
         ? [
             {
@@ -2909,8 +2628,12 @@ export default function App() {
     ];
 
   return (
-    <div className="flex h-screen w-full flex-col bg-[#050505] font-sans text-gray-200 overflow-hidden">
-      <header className="flex items-center justify-between border-b border-white/10 bg-[#0a0a0a] px-6 py-3 shrink-0">
+    <div className="flex h-screen w-full flex-col bg-[#050505] font-sans text-gray-200 overflow-hidden relative">
+      <Aegis3DAmbientBackground
+        intensity={isBreached ? "alert" : "subtle"}
+        className="opacity-30"
+      />
+      <header className="flex items-center justify-between border-b border-white/10 bg-[#0a0a0a]/90 backdrop-blur-md px-6 py-3 shrink-0 relative z-10">
         <div className="flex items-center gap-4">
           <div
             className={`flex h-8 w-8 items-center justify-center rounded font-bold text-white ${isDemo ? "bg-amber-600" : "bg-red-600"}`}
@@ -3065,17 +2788,30 @@ export default function App() {
           </div>
         </motion.div>
       )}
-      <div className="flex border-b border-white/10 bg-[#080808] px-4 sm:px-6 shrink-0 overflow-x-auto whitespace-nowrap">
+      <div className="flex border-b border-white/10 bg-[#080808]/90 backdrop-blur-md px-4 sm:px-6 shrink-0 overflow-x-auto whitespace-nowrap relative z-10">
         {tabs
           .filter((t) => t.show)
           .map((t) => (
             <button
               key={t.key}
               onClick={() => setActiveTab(t.key)}
-              className={`flex items-center gap-1.5 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider border-b-2 cursor-pointer shrink-0 ${activeTab === t.key ? "border-red-500 text-red-400" : "border-transparent text-gray-500 hover:text-gray-300"}`}
+              className={`flex items-center gap-1.5 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider border-b-2 cursor-pointer shrink-0 transition-all ${
+                activeTab === t.key
+                  ? t.key === "3d-command"
+                    ? "border-cyan-400 text-cyan-300 bg-cyan-950/30 shadow-[0_0_15px_rgba(6,182,212,0.25)]"
+                    : "border-red-500 text-red-400"
+                  : t.key === "3d-command"
+                    ? "border-transparent text-cyan-400/80 hover:text-cyan-300"
+                    : "border-transparent text-gray-500 hover:text-gray-300"
+              }`}
             >
               <t.icon className="w-3.5 h-3.5" />
               {t.label}
+              {t.key === "3d-command" && (
+                <span className="ml-1 bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[8px] px-1 rounded font-mono">
+                  3D
+                </span>
+              )}
               {t.key === "incidents" &&
                 (metrics.incidents?.open_count || 0) > 0 && (
                   <span className="ml-1 bg-red-600 text-white text-[8px] px-1 rounded-full">
@@ -3085,7 +2821,7 @@ export default function App() {
             </button>
           ))}
       </div>
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 overflow-hidden relative z-10">
         {activeTab === "overview" && (
           <aside className="w-64 flex flex-col border-r border-white/10 bg-[#080808] p-5 shrink-0 justify-between overflow-y-auto">
             <div className="space-y-6">
@@ -4100,6 +3836,14 @@ export default function App() {
                 </div>
               )}
             </div>
+          )}
+          {activeTab === "3d-command" && <Aegis3DCommandCenter />}
+          {activeTab === "infrastructure" && (
+            <InfrastructureInventory
+              apiFetch={apiFetch}
+              isAdmin={isAdmin}
+              isDemo={isDemo}
+            />
           )}
           {activeTab === "users" && isAdmin && <UsersPanel isDemo={isDemo} />}
           {activeTab === "reports" && (
